@@ -1,7 +1,7 @@
 {
   "expo": {
     "name": "expo-calendar",
-    "slug": "expo-calendar",
+    "slug": "calendarappfall2026",
     "version": "1.0.0",
     "scheme": "expo-calendar",
     "platforms": [
@@ -52,7 +52,7 @@
     "extra": {
       "router": {},
       "eas": {
-        "projectId": "e0a0868f-20e2-41a0-86c5-b7e6ce090565"
+        "projectId": "52ea6f30-fb72-4007-8873-1304cc20e6d6"
       }
     },
     "owner": "manodiestra"

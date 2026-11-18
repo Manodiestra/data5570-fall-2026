@@ -1,0 +1,90 @@
+import { Controller, useForm } from 'react-hook-form';
+import { ScrollView } from 'react-native';
+
+import { Button } from '@/components/nativewindui/Button';
+import { Text } from '@/components/nativewindui/Text';
+import { TextField } from '@/components/nativewindui/TextField';
+
+export type CalendarFormValues = {
+  name: string;
+  color: string;
+  description: string;
+};
+
+interface CalendarFormProps {
+  defaultValues?: Partial<CalendarFormValues>;
+  submitLabel: string;
+  isSubmitting?: boolean;
+  onSubmit: (values: CalendarFormValues) => void | Promise<void>;
+}
+
+export function CalendarForm({
+  defaultValues,
+  submitLabel,
+  isSubmitting,
+  onSubmit,
+}: CalendarFormProps) {
+  const {
+    control,
+    handleSubmit,
+    formState: { errors },
+  } = useForm<CalendarFormValues>({
+    defaultValues: { name: '', color: '', description: '', ...defaultValues },
+  });
+
+  return (
+    <ScrollView className="flex-1 bg-background" contentContainerClassName="gap-4 p-4">
+      <Controller
+        control={control}
+        name="name"
+        rules={{ required: 'Name is required' }}
+        render={({ field }) => (
+          <TextField
+            label="Name"
+            placeholder="e.g. Work"
+            value={field.value}
+            onChangeText={field.onChange}
+            onBlur={field.onBlur}
+            error={errors.name?.message}
+          />
+        )}
+      />
+
+      <Controller
+        control={control}
+        name="color"
+        render={({ field }) => (
+          <TextField
+            label="Color"
+            placeholder="#3B82F6 (optional)"
+            autoCapitalize="none"
+            value={field.value}
+            onChangeText={field.onChange}
+            onBlur={field.onBlur}
+          />
+        )}
+      />
+
+      <Controller
+        control={control}
+        name="description"
+        render={({ field }) => (
+          <TextField
+            label="Description"
+            placeholder="Optional"
+            value={field.value}
+            onChangeText={field.onChange}
+            onBlur={field.onBlur}
+            multiline
+            numberOfLines={3}
+            className="min-h-20"
+          />
+        )}
+      />
+
+      <Button onPress={handleSubmit(onSubmit)} disabled={isSubmitting}>
+        <Text>{isSubmitting ? 'Saving…' : submitLabel}</Text>
+      </Button>
+    </ScrollView>
+  );
+}
