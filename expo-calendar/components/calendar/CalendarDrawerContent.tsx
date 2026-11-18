@@ -45,12 +45,22 @@ export function CalendarDrawerContent(props: DrawerContentComponentProps) {
                 {calendar.name}
               </Text>
             </View>
-            <Toggle
-              value={!hiddenCalendarIds.includes(calendar.id)}
-              onValueChange={() => {
-                dispatch(toggleCalendarSelected(calendar.id));
-              }}
-            />
+            <View className="flex-row items-center gap-3">
+              <Pressable
+                onPress={(event) => {
+                  event.stopPropagation();
+                  router.push(`/calendar/${calendar.id}/edit`);
+                }}
+                className="p-1 active:opacity-70">
+                <Icon name="pencil" size={16} color={colors.grey} />
+              </Pressable>
+              <Toggle
+                value={!hiddenCalendarIds.includes(calendar.id)}
+                onValueChange={() => {
+                  dispatch(toggleCalendarSelected(calendar.id));
+                }}
+              />
+            </View>
           </Pressable>
         ))}
       </DrawerContentScrollView>
