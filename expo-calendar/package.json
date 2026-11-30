@@ -12,7 +12,10 @@
     "prebuild": "expo prebuild",
     "lint": "eslint \"**/*.{js,jsx,ts,tsx}\" && prettier -c \"**/*.{js,jsx,ts,tsx,json}\"",
     "format": "eslint \"**/*.{js,jsx,ts,tsx}\" --fix && prettier \"**/*.{js,jsx,ts,tsx,json}\" --write",
-    "web": "expo start --web"
+    "web": "expo start --web",
+    "export:web": "expo export --platform web",
+    "deploy:web": "npm run export:web && eas deploy",
+    "deploy:web:prod": "npm run export:web && eas deploy --prod"
   },
   "dependencies": {
     "@expo/log-box": "^56.0.12",
