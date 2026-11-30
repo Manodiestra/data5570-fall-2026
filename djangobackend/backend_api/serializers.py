@@ -1,6 +1,6 @@
 from rest_framework import serializers
 
-from .models import Calendar, Event, User
+from .models import Calendar, ChatMessage, Event, User
 
 
 class UserSerializer(serializers.ModelSerializer):
@@ -49,3 +49,16 @@ class EventSerializer(serializers.ModelSerializer):
                 "An event may specify dtend or duration, not both (RFC 5545)."
             )
         return attrs
+
+
+class ChatMessageSerializer(serializers.ModelSerializer):
+    class Meta:
+        model = ChatMessage
+        fields = ["id", "role", "content", "created_at"]
+
+
+class ChatRequestSerializer(serializers.Serializer):
+    message = serializers.CharField(max_length=4000)
+    # The device's IANA time zone (e.g. "America/Denver"), so "today" and
+    # "next week" mean what the user expects. Falls back to User.timezone.
+    timezone = serializers.CharField(max_length=64, required=False, allow_blank=True)

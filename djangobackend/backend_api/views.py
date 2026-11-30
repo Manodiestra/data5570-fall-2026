@@ -1,9 +1,18 @@
-from rest_framework import viewsets
+from django.db import transaction
+from rest_framework import status, viewsets
 from rest_framework.decorators import action
 from rest_framework.response import Response
+from rest_framework.views import APIView
 
-from .models import Calendar, Event, User
-from .serializers import CalendarSerializer, EventSerializer, UserSerializer
+from . import chat
+from .models import Calendar, ChatMessage, Event, User
+from .serializers import (
+    CalendarSerializer,
+    ChatMessageSerializer,
+    ChatRequestSerializer,
+    EventSerializer,
+    UserSerializer,
+)
 
 # Every view requires an authenticated user (DEFAULT_PERMISSION_CLASSES in
 # settings.py) and only exposes that user's own data. Other users' objects
@@ -48,3 +57,58 @@ class EventViewSet(viewsets.ModelViewSet):
 
     def perform_create(self, serializer):
         serializer.save(organizer=self.request.user)
+
+
+class ChatView(APIView):
+    """The signed-in user's conversation with the AI assistant.
+
+    GET    -> the conversation so far, oldest first.
+    POST   {"message": "...", "timezone": "America/Denver"}
+           -> {"user_message": {...}, "reply": {...}}; both are saved.
+    DELETE -> clears the conversation.
+    """
+
+    def get(self, request):
+        messages = ChatMessage.objects.filter(user=request.user)
+        return Response(ChatMessageSerializer(messages, many=True).data)
+
+    def post(self, request):
+        serializer = ChatRequestSerializer(data=request.data)
+        serializer.is_valid(raise_exception=True)
+        message = serializer.validated_data["message"]
+        tz = chat.resolve_timezone(serializer.validated_data.get("timezone"), request.user.timezone)
+
+        # Most recent turns, oldest first, starting on a user turn.
+        history = list(
+            ChatMessage.objects.filter(user=request.user).order_by("-created_at", "-id")[
+                : chat.HISTORY_LIMIT
+            ]
+        )[::-1]
+        while history and history[0].role != ChatMessage.Role.USER:
+            history.pop(0)
+
+        try:
+            reply = chat.run_chat(request.user, message, history, tz)
+        except chat.ChatError as error:
+            return Response({"detail": error.message}, status=error.status)
+
+        # Save only after a successful reply, so a failed request doesn't leave
+        # an unanswered message in the history.
+        with transaction.atomic():
+            user_message = ChatMessage.objects.create(
+                user=request.user, role=ChatMessage.Role.USER, content=message
+            )
+            reply_message = ChatMessage.objects.create(
+                user=request.user, role=ChatMessage.Role.MODEL, content=reply
+            )
+        return Response(
+            {
+                "user_message": ChatMessageSerializer(user_message).data,
+                "reply": ChatMessageSerializer(reply_message).data,
+            },
+            status=status.HTTP_201_CREATED,
+        )
+
+    def delete(self, request):
+        ChatMessage.objects.filter(user=request.user).delete()
+        return Response(status=status.HTTP_204_NO_CONTENT)

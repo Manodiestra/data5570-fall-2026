@@ -1,15 +1,18 @@
 import time
 import uuid
+from datetime import datetime
+from zoneinfo import ZoneInfo
 from types import SimpleNamespace
 from unittest import mock
 
 import jwt
 from cryptography.hazmat.primitives.asymmetric import ec
 from django.conf import settings
-from django.test import TestCase
+from django.test import TestCase, override_settings
 from rest_framework.test import APIClient
 
-from .models import Calendar, Event, User
+from . import chat
+from .models import Calendar, ChatMessage, Event, User
 
 # Stand-in for the Supabase project's signing key. The JWKS client is patched
 # to return its public half, so tokens are verified for real but offline.
@@ -155,3 +158,133 @@ class OwnershipTests(SupabaseAuthTestCase):
             f"/api/events/{my_event}/", {"calendar": self.bob_calendar_id}, format="json"
         )
         self.assertEqual(response.status_code, 400)
+
+
+class ChatToolTests(TestCase):
+    """The read-only tools Gemini calls, run directly (no API calls)."""
+
+    def setUp(self):
+        self.tz = ZoneInfo("America/Denver")
+        self.alice = User.objects.create_user(email="alice@example.com", display_name="Alice")
+        self.bob = User.objects.create_user(email="bob@example.com", display_name="Bob")
+        self.work = Calendar.objects.create(owner=self.alice, name="Work")
+        self.home = Calendar.objects.create(owner=self.alice, name="Home")
+        bobs = Calendar.objects.create(owner=self.bob, name="Bob's")
+
+        def at(day, hour):
+            return datetime(2026, 12, day, hour, tzinfo=self.tz)
+
+        def event(calendar, summary, start, end=None, **extra):
+            return Event.objects.create(
+                calendar=calendar, summary=summary, dtstart=start, dtend=end, **extra
+            )
+
+        self.standup = event(self.work, "Standup", at(8, 9), at(8, 10))
+        self.dentist = event(self.home, "Dentist", at(10, 15), at(10, 16), location="Main St")
+        self.later = event(self.work, "Review", at(20, 9), at(20, 10))
+        self.weekly = event(
+            self.work, "1:1", datetime(2026, 11, 3, 14, tzinfo=self.tz), rrule="FREQ=WEEKLY"
+        )
+        self.reminder = event(self.home, "Call mom", at(9, 18))  # no dtend
+        event(bobs, "Bob's secret", at(9, 12), at(9, 13))
+
+    def summaries(self, result):
+        return [e["summary"] for e in result["events"]]
+
+    def test_list_calendars_only_own(self):
+        names = [c["name"] for c in chat.list_calendars(self.alice)["calendars"]]
+        self.assertEqual(names, ["Home", "Work"])
+
+    def test_list_events_in_week(self):
+        # A bare end date includes that whole day.
+        result = chat.list_events(self.alice, self.tz, start="2026-12-07", end="2026-12-13")
+        self.assertEqual(self.summaries(result), ["1:1", "Standup", "Call mom", "Dentist"])
+        self.assertEqual(result["events"][1]["start"], "2026-12-08T09:00-07:00")
+        self.assertFalse(result["truncated"])
+
+    def test_list_events_never_returns_other_users_events(self):
+        result = chat.list_events(self.alice, self.tz, start="2026-12-01", end="2026-12-31")
+        self.assertNotIn("Bob's secret", self.summaries(result))
+
+    def test_list_events_filters(self):
+        result = chat.list_events(
+            self.alice, self.tz, start="2026-12-01", end="2026-12-31", calendar_id=self.home.id
+        )
+        self.assertEqual(self.summaries(result), ["Call mom", "Dentist"])
+        result = chat.list_events(
+            self.alice, self.tz, start="2026-12-01", end="2026-12-31", search="main st"
+        )
+        self.assertEqual(self.summaries(result), ["Dentist"])
+
+    def test_list_events_includes_event_in_progress(self):
+        result = chat.list_events(
+            self.alice, self.tz, start="2026-12-08T09:30", end="2026-12-08T11:00"
+        )
+        self.assertIn("Standup", self.summaries(result))
+
+    def test_list_events_limit(self):
+        result = chat.list_events(
+            self.alice, self.tz, start="2026-12-01", end="2026-12-31", limit=2
+        )
+        self.assertEqual(len(result["events"]), 2)
+        self.assertTrue(result["truncated"])
+
+    def test_bad_arguments_become_tool_errors(self):
+        result = chat.call_tool(self.alice, self.tz, "list_events", {"start": "next tuesday"})
+        self.assertIn("error", result)
+        result = chat.call_tool(
+            self.alice, self.tz, "list_events", {"start": "2026-12-10", "end": "2026-12-01"}
+        )
+        self.assertIn("error", result)
+
+    def test_get_event_only_own(self):
+        self.assertEqual(chat.get_event(self.alice, self.tz, self.dentist.id)["location"], "Main St")
+        other = Event.objects.get(summary="Bob's secret")
+        self.assertIn("error", chat.get_event(self.alice, self.tz, other.id))
+
+    def test_resolve_timezone(self):
+        self.assertEqual(chat.resolve_timezone("Not/AZone", "Europe/Paris").key, "Europe/Paris")
+        self.assertEqual(chat.resolve_timezone(None, "").key, "UTC")
+
+
+class ChatViewTests(SupabaseAuthTestCase):
+    def setUp(self):
+        super().setUp()
+        self.authenticate(make_token(email="chatter@example.com"))
+
+    def test_requires_authentication(self):
+        self.client.credentials()
+        self.assertEqual(self.client.get("/api/chat/").status_code, 401)
+        self.assertEqual(self.client.post("/api/chat/", {"message": "hi"}).status_code, 401)
+
+    @override_settings(GEMINI_API_KEY="")
+    def test_unconfigured_is_503_and_saves_nothing(self):
+        response = self.client.post("/api/chat/", {"message": "hi"}, format="json")
+        self.assertEqual(response.status_code, 503)
+        self.assertFalse(ChatMessage.objects.exists())
+
+    def test_conversation_round_trip(self):
+        with mock.patch("backend_api.chat.run_chat", return_value="Hello!") as run_chat:
+            response = self.client.post(
+                "/api/chat/", {"message": "hi", "timezone": "America/Denver"}, format="json"
+            )
+            self.assertEqual(response.status_code, 201)
+            self.assertEqual(response.json()["reply"]["content"], "Hello!")
+            self.assertEqual(run_chat.call_args.args[3].key, "America/Denver")
+
+            # The second message gets the first exchange as history.
+            self.client.post("/api/chat/", {"message": "again"}, format="json")
+            history = run_chat.call_args.args[2]
+            self.assertEqual([m.content for m in history], ["hi", "Hello!"])
+
+        messages = self.client.get("/api/chat/").json()
+        self.assertEqual([m["role"] for m in messages], ["user", "model", "user", "model"])
+
+        self.assertEqual(self.client.delete("/api/chat/").status_code, 204)
+        self.assertEqual(self.client.get("/api/chat/").json(), [])
+
+    def test_history_is_per_user(self):
+        with mock.patch("backend_api.chat.run_chat", return_value="Hi"):
+            self.client.post("/api/chat/", {"message": "mine"}, format="json")
+        self.authenticate(make_token(email="other@example.com"))
+        self.assertEqual(self.client.get("/api/chat/").json(), [])

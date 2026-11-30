@@ -32,6 +32,9 @@ services:
       # don't need CORS. Leave blank if you have none.
       - key: CORS_ALLOWED_ORIGINS
         sync: false
+      # Google AI Studio API key for the assistant (/api/chat/).
+      - key: GEMINI_API_KEY
+        sync: false
       - key: DJANGO_SUPERUSER_EMAIL
         sync: false
       - key: DJANGO_SUPERUSER_PASSWORD

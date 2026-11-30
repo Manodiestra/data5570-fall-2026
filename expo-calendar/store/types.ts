@@ -33,7 +33,10 @@ export interface Calendar {
 }
 
 export type CalendarInput = Partial<
-  Omit<Calendar, 'id' | 'owner' | 'prod_id' | 'ical_version' | 'calscale' | 'created_at' | 'updated_at'>
+  Omit<
+    Calendar,
+    'id' | 'owner' | 'prod_id' | 'ical_version' | 'calscale' | 'created_at' | 'updated_at'
+  >
 > & {
   name: string;
 };
@@ -78,3 +81,22 @@ export type EventInput = Partial<
   summary: string;
   dtstart: string;
 };
+
+// AI assistant (djangobackend/backend_api/chat.py). Roles use Gemini's names.
+export interface ChatMessage {
+  id: number;
+  role: 'user' | 'model';
+  content: string;
+  created_at: string;
+}
+
+export interface ChatInput {
+  message: string;
+  // The device's IANA time zone, so "today"/"next week" resolve locally.
+  timezone?: string;
+}
+
+export interface ChatResponse {
+  user_message: ChatMessage;
+  reply: ChatMessage;
+}

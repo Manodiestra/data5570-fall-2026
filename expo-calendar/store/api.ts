@@ -3,7 +3,17 @@ import { createApi, fetchBaseQuery } from '@reduxjs/toolkit/query/react';
 import { API_BASE_URL } from '@/lib/api-config';
 
 import type { RootState } from './index';
-import type { Calendar, CalendarInput, Event, EventInput, User, UserInput } from './types';
+import type {
+  Calendar,
+  CalendarInput,
+  ChatInput,
+  ChatMessage,
+  ChatResponse,
+  Event,
+  EventInput,
+  User,
+  UserInput,
+} from './types';
 
 // Routes come from the DRF DefaultRouter in djangobackend/backend_api/urls.py,
 // which requires trailing slashes. List endpoints aren't paginated, so they
@@ -109,6 +119,36 @@ export const api = createApi({
         { type: 'Event', id: 'LIST' },
       ],
     }),
+
+    // AI assistant chat. One running conversation per user, stored on the server.
+    getChatHistory: build.query<ChatMessage[], void>({
+      query: () => 'chat/',
+    }),
+    sendChatMessage: build.mutation<ChatResponse, ChatInput>({
+      query: (body) => ({ url: 'chat/', method: 'POST', body }),
+      // Append the saved exchange to the cached history instead of refetching it.
+      async onQueryStarted(_input, { dispatch, queryFulfilled }) {
+        try {
+          const { data } = await queryFulfilled;
+          dispatch(
+            api.util.updateQueryData('getChatHistory', undefined, (messages) => {
+              messages.push(data.user_message, data.reply);
+            })
+          );
+        } catch {
+          // The screen shows the error; nothing was saved on the server.
+        }
+      },
+    }),
+    clearChat: build.mutation<void, void>({
+      query: () => ({ url: 'chat/', method: 'DELETE' }),
+      async onQueryStarted(_input, { dispatch, queryFulfilled }) {
+        try {
+          await queryFulfilled;
+          dispatch(api.util.updateQueryData('getChatHistory', undefined, () => []));
+        } catch {}
+      },
+    }),
   }),
 });
 
@@ -128,4 +168,7 @@ export const {
   useCreateEventMutation,
   useUpdateEventMutation,
   useDeleteEventMutation,
+  useGetChatHistoryQuery,
+  useSendChatMessageMutation,
+  useClearChatMutation,
 } = api;

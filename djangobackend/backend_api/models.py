@@ -123,3 +123,28 @@ class Event(models.Model):
 
     def __str__(self):
         return self.summary
+
+
+class ChatMessage(models.Model):
+    """One turn of a user's conversation with the AI assistant.
+
+    Each user has a single running conversation. Only the text of each turn
+    is stored; tool calls the model makes while answering aren't, since it
+    can make them again when it needs fresh data.
+    """
+
+    class Role(models.TextChoices):
+        # Gemini's role names, so rows map straight onto its chat history.
+        USER = "user"
+        MODEL = "model"
+
+    user = models.ForeignKey(User, on_delete=models.CASCADE, related_name="chat_messages")
+    role = models.CharField(max_length=8, choices=Role.choices)
+    content = models.TextField()
+    created_at = models.DateTimeField(auto_now_add=True)
+
+    class Meta:
+        ordering = ["created_at", "id"]
+
+    def __str__(self):
+        return f"{self.role}: {self.content[:50]}"

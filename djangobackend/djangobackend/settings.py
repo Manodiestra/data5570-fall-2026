@@ -141,6 +141,11 @@ SUPABASE_URL = os.environ.get('SUPABASE_URL', '').rstrip('/')
 if not SUPABASE_URL:
     raise RuntimeError('Set SUPABASE_URL, e.g. https://your-project-ref.supabase.co')
 
+# AI assistant (backend_api/chat.py). Get a key at https://aistudio.google.com/apikey.
+# Without one, /api/chat/ answers 503 and everything else still works.
+GEMINI_API_KEY = os.environ.get('GEMINI_API_KEY', '')
+GEMINI_MODEL = os.environ.get('GEMINI_MODEL', 'gemini-2.5-flash')
+
 REST_FRAMEWORK = {
     'DEFAULT_AUTHENTICATION_CLASSES': [
         'backend_api.authentication.SupabaseJWTAuthentication',
