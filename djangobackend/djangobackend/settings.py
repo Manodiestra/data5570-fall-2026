@@ -87,6 +87,13 @@ CORS_ALLOWED_ORIGINS += [
     for origin in os.environ.get('CORS_ALLOWED_ORIGINS', '').split(',')
     if origin.strip()
 ]
+# The Expo web build on EAS Hosting: the production URL
+# (calendarappfall2026.expo.app) plus its preview deploys
+# (calendarappfall2026--<deployment-id>.expo.app). CORS origins are
+# scheme + host only, with no path.
+CORS_ALLOWED_ORIGIN_REGEXES = [
+    r'^https://calendarappfall2026(--[a-z0-9-]+)?\.expo\.app$',
+]
 CORS_ALLOW_ALL_ORIGINS = DEBUG
 
 ROOT_URLCONF = 'djangobackend.urls'
