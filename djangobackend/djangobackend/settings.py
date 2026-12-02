@@ -144,7 +144,7 @@ if not SUPABASE_URL:
 # AI assistant (backend_api/chat.py). Get a key at https://aistudio.google.com/apikey.
 # Without one, /api/chat/ answers 503 and everything else still works.
 GEMINI_API_KEY = os.environ.get('GEMINI_API_KEY', '')
-GEMINI_MODEL = os.environ.get('GEMINI_MODEL', 'gemini-2.5-flash')
+GEMINI_MODEL = os.environ.get('GEMINI_MODEL', 'gemini-3.5-flash-lite')
 
 REST_FRAMEWORK = {
     'DEFAULT_AUTHENTICATION_CLASSES': [
