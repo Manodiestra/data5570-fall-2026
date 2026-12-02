@@ -1,3 +1,4 @@
+import io
 import time
 import uuid
 from datetime import datetime
@@ -6,12 +7,14 @@ from types import SimpleNamespace
 from unittest import mock
 
 import jwt
+from PIL import Image
 from cryptography.hazmat.primitives.asymmetric import ec
 from django.conf import settings
+from django.core.files.uploadedfile import SimpleUploadedFile
 from django.test import TestCase, override_settings
 from rest_framework.test import APIClient
 
-from . import chat
+from . import chat, storage
 from .models import Calendar, ChatMessage, Event, User
 
 # Stand-in for the Supabase project's signing key. The JWKS client is patched
@@ -288,3 +291,67 @@ class ChatViewTests(SupabaseAuthTestCase):
             self.client.post("/api/chat/", {"message": "mine"}, format="json")
         self.authenticate(make_token(email="other@example.com"))
         self.assertEqual(self.client.get("/api/chat/").json(), [])
+
+
+def _make_png():
+    buffer = io.BytesIO()
+    Image.new("RGB", (1, 1)).save(buffer, format="PNG")
+    return buffer.getvalue()
+
+
+PNG = _make_png()
+
+
+class EventImageTests(SupabaseAuthTestCase):
+    def setUp(self):
+        super().setUp()
+        self.owner = User.objects.create_user(email="o@example.com", supabase_id=uuid.uuid4(), display_name="o")
+        cal = Calendar.objects.create(owner=self.owner, name="c")
+        self.event = Event.objects.create(calendar=cal, summary="e", dtstart=datetime(2026, 1, 1, tzinfo=ZoneInfo("UTC")))
+        self.authenticate(make_token(sub=self.owner.supabase_id, email=self.owner.email))
+        self.url = f"/api/events/{self.event.pk}/image/"
+
+    def upload(self, name="a.png", data=PNG, content_type="image/png"):
+        return self.client.post(
+            self.url, {"image": SimpleUploadedFile(name, data, content_type=content_type)}, format="multipart"
+        )
+
+    def test_upload_sets_image_url_and_replaces_old_file(self):
+        with mock.patch.object(storage, "upload", side_effect=["1/1/a.png", "1/1/b.png"]) as up, \
+                mock.patch.object(storage, "delete") as delete:
+            first = self.upload()
+            self.assertEqual(first.status_code, 200)
+            self.assertEqual(first.data["image_url"], storage.public_url("1/1/a.png"))
+            self.upload()
+            delete.assert_called_once_with("1/1/a.png")
+        self.assertEqual(up.call_count, 2)
+
+    def test_delete_clears_image(self):
+        self.event.image_path = "1/1/a.png"
+        self.event.save()
+        with mock.patch.object(storage, "delete") as delete:
+            response = self.client.delete(self.url)
+        self.assertEqual(response.status_code, 200)
+        self.assertIsNone(response.data["image_url"])
+        delete.assert_called_once_with("1/1/a.png")
+
+    def test_rejects_non_images_and_wrong_types(self):
+        with mock.patch.object(storage, "upload") as up:
+            self.assertEqual(self.upload("a.png", b"not an image").status_code, 400)
+            self.assertEqual(self.upload("a.svg", PNG, "image/svg+xml").status_code, 400)
+        up.assert_not_called()
+
+    def test_storage_failure_is_503(self):
+        with mock.patch.object(storage, "upload", side_effect=storage.StorageError("nope")):
+            self.assertEqual(self.upload().status_code, 503)
+
+    def test_other_users_event_404s(self):
+        self.authenticate(make_token(email="other@example.com"))
+        with mock.patch.object(storage, "upload") as up:
+            self.assertEqual(self.upload().status_code, 404)
+        up.assert_not_called()
+
+    def test_image_path_not_writable_through_event_update(self):
+        self.client.patch(f"/api/events/{self.event.pk}/", {"image_path": "x/y.png"}, format="json")
+        self.event.refresh_from_db()
+        self.assertIsNone(self.event.image_path)

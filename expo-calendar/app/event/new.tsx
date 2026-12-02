@@ -3,11 +3,12 @@ import * as React from 'react';
 import { Alert } from 'react-native';
 
 import { EventForm, type EventFormValues } from '@/components/calendar/EventForm';
-import { useCreateEventMutation } from '@/store/api';
+import { useCreateEventMutation, useUploadEventImageMutation } from '@/store/api';
 
 export default function NewEventScreen() {
   const { date } = useLocalSearchParams<{ date?: string }>();
   const [createEvent, { isLoading }] = useCreateEventMutation();
+  const [uploadImage, { isLoading: isUploading }] = useUploadEventImageMutation();
 
   // date comes from tapping an empty day cell (yyyy-MM-dd); default to 9am
   // on that day, or "right now" when opened from the New Event button.
@@ -24,7 +25,7 @@ export default function NewEventScreen() {
 
   async function handleSubmit(values: EventFormValues) {
     try {
-      await createEvent({
+      const event = await createEvent({
         calendar: values.calendar as number,
         summary: values.summary,
         location: values.location || undefined,
@@ -34,6 +35,14 @@ export default function NewEventScreen() {
         dtstart: values.dtstart.toISOString(),
         dtend: values.dtend.toISOString(),
       }).unwrap();
+      if (values.image) {
+        // The event exists now, so a failed upload shouldn't lose it.
+        try {
+          await uploadImage({ id: event.id, image: values.image }).unwrap();
+        } catch {
+          Alert.alert('Event saved, but the image failed to upload', 'Edit the event to try again.');
+        }
+      }
       router.back();
     } catch {
       Alert.alert('Could not create event', 'Please try again.');
@@ -43,7 +52,7 @@ export default function NewEventScreen() {
   return (
     <EventForm
       submitLabel="Create Event"
-      isSubmitting={isLoading}
+      isSubmitting={isLoading || isUploading}
       defaultValues={{ dtstart: defaultDtstart, dtend: defaultDtend }}
       onSubmit={handleSubmit}
     />

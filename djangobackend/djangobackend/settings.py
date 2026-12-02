@@ -141,6 +141,12 @@ SUPABASE_URL = os.environ.get('SUPABASE_URL', '').rstrip('/')
 if not SUPABASE_URL:
     raise RuntimeError('Set SUPABASE_URL, e.g. https://your-project-ref.supabase.co')
 
+# File uploads (backend_api/storage.py). Images live in a public Supabase
+# Storage bucket; Django uploads with the project's secret key, which must
+# never reach the client. Without it, image uploads answer 503.
+SUPABASE_SECRET_KEY = os.environ.get('SUPABASE_SECRET_KEY', '')
+SUPABASE_STORAGE_BUCKET = os.environ.get('SUPABASE_STORAGE_BUCKET', 'event-images')
+
 # AI assistant (backend_api/chat.py). Get a key at https://aistudio.google.com/apikey.
 # Without one, /api/chat/ answers 503 and everything else still works.
 GEMINI_API_KEY = os.environ.get('GEMINI_API_KEY', '')

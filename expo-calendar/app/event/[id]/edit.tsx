@@ -4,13 +4,20 @@ import { Alert, View } from 'react-native';
 import { EventForm, type EventFormValues } from '@/components/calendar/EventForm';
 import { ActivityIndicator } from '@/components/nativewindui/ActivityIndicator';
 import { Text } from '@/components/nativewindui/Text';
-import { useGetEventQuery, useUpdateEventMutation } from '@/store/api';
+import {
+  useDeleteEventImageMutation,
+  useGetEventQuery,
+  useUpdateEventMutation,
+  useUploadEventImageMutation,
+} from '@/store/api';
 
 export default function EditEventScreen() {
   const { id } = useLocalSearchParams<{ id: string }>();
   const eventId = Number(id);
   const { data: event, isLoading } = useGetEventQuery(eventId);
   const [updateEvent, { isLoading: isSaving }] = useUpdateEventMutation();
+  const [uploadImage, { isLoading: isUploading }] = useUploadEventImageMutation();
+  const [deleteImage, { isLoading: isRemoving }] = useDeleteEventImageMutation();
 
   async function handleSubmit(values: EventFormValues) {
     if (!event) return;
@@ -32,6 +39,13 @@ export default function EditEventScreen() {
           sequence: event.sequence + 1,
         },
       }).unwrap();
+
+      // A uri other than the saved image_url means a newly picked file.
+      if (values.image && values.image.uri !== event.image_url) {
+        await uploadImage({ id: eventId, image: values.image }).unwrap();
+      } else if (!values.image && event.image_url) {
+        await deleteImage(eventId).unwrap();
+      }
       router.back();
     } catch {
       Alert.alert('Could not save event', 'Please try again.');
@@ -57,7 +71,7 @@ export default function EditEventScreen() {
   return (
     <EventForm
       submitLabel="Save Changes"
-      isSubmitting={isSaving}
+      isSubmitting={isSaving || isUploading || isRemoving}
       defaultValues={{
         summary: event.summary,
         location: event.location ?? '',
@@ -69,6 +83,7 @@ export default function EditEventScreen() {
         dtend: event.dtend
           ? new Date(event.dtend)
           : new Date(new Date(event.dtstart).getTime() + 60 * 60 * 1000),
+        image: event.image_url ? { uri: event.image_url } : null,
       }}
       onSubmit={handleSubmit}
     />

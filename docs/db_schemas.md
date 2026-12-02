@@ -83,6 +83,7 @@ individual overridden occurrences are stored as separate rows linked via
 | `priority`       | SMALLINT          | NULL                                        | `PRIORITY` — 0–9, 0 = undefined |
 | `categories`      | TEXT[] / JSON    | NULL                                        | `CATEGORIES` — comma-separated tags |
 | `url`            | VARCHAR(2048)     | NULL                                        | `URL` — link associated with the event |
+| `image_path`     | VARCHAR(512)      | NULL                                        | Not an iCalendar property. Object path of the event's picture in the Supabase Storage bucket; the API exposes it as a read-only `image_url` |
 | `created_at`     | TIMESTAMPTZ       | NOT NULL, default now                      | `CREATED` |
 | `updated_at`     | TIMESTAMPTZ       | NOT NULL, default now                      | `LAST-MODIFIED` |
 | `dtstamp`        | TIMESTAMPTZ       | NOT NULL, default now                      | `DTSTAMP` — timestamp of last export/generation |

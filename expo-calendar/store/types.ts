@@ -69,18 +69,27 @@ export interface Event {
   priority: number | null;
   categories: string[];
   url: string | null;
+  // Read-only: set through POST/DELETE events/<id>/image/ (see uploadEventImage).
+  image_url: string | null;
   created_at: string;
   updated_at: string;
   dtstamp: string;
 }
 
 export type EventInput = Partial<
-  Omit<Event, 'id' | 'uid' | 'created_at' | 'updated_at' | 'dtstamp'>
+  Omit<Event, 'id' | 'uid' | 'image_url' | 'created_at' | 'updated_at' | 'dtstamp'>
 > & {
   calendar: number;
   summary: string;
   dtstart: string;
 };
+
+// A picture chosen with expo-image-picker, ready to upload.
+export interface PickedImage {
+  uri: string;
+  mimeType?: string | null;
+  fileName?: string | null;
+}
 
 // AI assistant (djangobackend/backend_api/chat.py). Roles use Gemini's names.
 export interface ChatMessage {

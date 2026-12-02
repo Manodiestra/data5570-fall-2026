@@ -28,6 +28,10 @@ services:
       # Supabase -> Project Settings -> Data API -> Project URL.
       - key: SUPABASE_URL
         sync: false
+      # Supabase -> Project Settings -> API Keys -> "secret" key. Lets Django
+      # store event images in Supabase Storage. Keep it server-side only.
+      - key: SUPABASE_SECRET_KEY
+        sync: false
       # Comma-separated origins of any deployed Expo web app. Native apps
       # don't need CORS. Leave blank if you have none.
       - key: CORS_ALLOWED_ORIGINS

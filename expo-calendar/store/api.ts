@@ -1,3 +1,4 @@
+import { Platform } from 'react-native';
 import { createApi, fetchBaseQuery } from '@reduxjs/toolkit/query/react';
 
 import { API_BASE_URL } from '@/lib/api-config';
@@ -11,6 +12,7 @@ import type {
   ChatResponse,
   Event,
   EventInput,
+  PickedImage,
   User,
   UserInput,
 } from './types';
@@ -120,6 +122,31 @@ export const api = createApi({
       ],
     }),
 
+    // Event image. Django validates it and stores it in Supabase Storage, then
+    // returns the updated event (with image_url).
+    uploadEventImage: build.mutation<Event, { id: number; image: PickedImage }>({
+      // queryFn because building the multipart body is async on web.
+      queryFn: async ({ id, image }, _api, _extra, baseQuery) => {
+        const form = new FormData();
+        const name = image.fileName || 'event-image.jpg';
+        if (Platform.OS === 'web') {
+          // On web the picker gives a blob:/data: URI; fetch it back into a Blob.
+          form.append('image', await (await fetch(image.uri)).blob(), name);
+        } else {
+          // React Native's FormData accepts a { uri, name, type } descriptor.
+          form.append('image', { uri: image.uri, name, type: image.mimeType || 'image/jpeg' } as any);
+        }
+        // No Content-Type header: fetch adds the multipart boundary itself.
+        const result = await baseQuery({ url: `events/${id}/image/`, method: 'POST', body: form });
+        return result.error ? { error: result.error } : { data: result.data as Event };
+      },
+      invalidatesTags: (_result, _error, { id }) => [{ type: 'Event', id }],
+    }),
+    deleteEventImage: build.mutation<Event, number>({
+      query: (id) => ({ url: `events/${id}/image/`, method: 'DELETE' }),
+      invalidatesTags: (_result, _error, id) => [{ type: 'Event', id }],
+    }),
+
     // AI assistant chat. One running conversation per user, stored on the server.
     getChatHistory: build.query<ChatMessage[], void>({
       query: () => 'chat/',
@@ -168,6 +195,8 @@ export const {
   useCreateEventMutation,
   useUpdateEventMutation,
   useDeleteEventMutation,
+  useUploadEventImageMutation,
+  useDeleteEventImageMutation,
   useGetChatHistoryQuery,
   useSendChatMessageMutation,
   useClearChatMutation,

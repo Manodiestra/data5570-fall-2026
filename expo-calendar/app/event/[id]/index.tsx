@@ -1,4 +1,5 @@
 import { format } from 'date-fns';
+import { Image } from 'expo-image';
 import { router, useLocalSearchParams } from 'expo-router';
 import { Alert, ScrollView, View } from 'react-native';
 
@@ -81,6 +82,14 @@ export default function EventDetailsScreen() {
           </Text>
         )}
       </View>
+
+      {event.image_url ? (
+        <Image
+          source={{ uri: event.image_url }}
+          contentFit="cover"
+          style={{ width: '100%', aspectRatio: 16 / 9, borderRadius: 12 }}
+        />
+      ) : null}
 
       {event.location ? <Text>{event.location}</Text> : null}
       {event.description ? <Text color="secondary">{event.description}</Text> : null}

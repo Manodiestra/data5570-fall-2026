@@ -114,6 +114,8 @@ class Event(models.Model):
     priority = models.SmallIntegerField(null=True, blank=True)
     categories = models.JSONField(default=list, blank=True)
     url = models.URLField(max_length=2048, blank=True, null=True)
+    # Object path inside the Supabase Storage bucket (see storage.py), not a URL.
+    image_path = models.CharField(max_length=512, blank=True, null=True)
     created_at = models.DateTimeField(auto_now_add=True)
     updated_at = models.DateTimeField(auto_now=True)
     dtstamp = models.DateTimeField(auto_now_add=True)

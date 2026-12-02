@@ -1,15 +1,17 @@
 from django.db import transaction
 from rest_framework import status, viewsets
 from rest_framework.decorators import action
+from rest_framework.parsers import FormParser, MultiPartParser
 from rest_framework.response import Response
 from rest_framework.views import APIView
 
-from . import chat
+from . import chat, storage
 from .models import Calendar, ChatMessage, Event, User
 from .serializers import (
     CalendarSerializer,
     ChatMessageSerializer,
     ChatRequestSerializer,
+    EventImageSerializer,
     EventSerializer,
     UserSerializer,
 )
@@ -57,6 +59,36 @@ class EventViewSet(viewsets.ModelViewSet):
 
     def perform_create(self, serializer):
         serializer.save(organizer=self.request.user)
+
+    def perform_destroy(self, instance):
+        path = instance.image_path
+        instance.delete()
+        if path:
+            storage.delete(path)
+
+    @action(detail=True, methods=["post", "delete"], parser_classes=[MultiPartParser, FormParser])
+    def image(self, request, pk=None):
+        """POST (multipart, field `image`) sets the event's picture, replacing
+        any existing one. DELETE removes it. Returns the updated event."""
+        event = self.get_object()  # 404s for other users' events
+        old_path = event.image_path
+
+        if request.method == "POST":
+            serializer = EventImageSerializer(data=request.data)
+            serializer.is_valid(raise_exception=True)
+            try:
+                event.image_path = storage.upload(
+                    f"{request.user.pk}/{event.pk}", serializer.validated_data["image"]
+                )
+            except storage.StorageError as error:
+                return Response({"detail": str(error)}, status=status.HTTP_503_SERVICE_UNAVAILABLE)
+        else:
+            event.image_path = None
+
+        event.save(update_fields=["image_path", "updated_at"])
+        if old_path:
+            storage.delete(old_path)
+        return Response(self.get_serializer(event).data)
 
 
 class ChatView(APIView):

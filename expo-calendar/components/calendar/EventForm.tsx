@@ -1,6 +1,8 @@
 import * as React from 'react';
 import { Controller, useForm } from 'react-hook-form';
-import { ScrollView, View } from 'react-native';
+import * as ImagePicker from 'expo-image-picker';
+import { Image } from 'expo-image';
+import { Alert, ScrollView, View } from 'react-native';
 
 import { Button } from '@/components/nativewindui/Button';
 import { DatePicker } from '@/components/nativewindui/DatePicker';
@@ -10,7 +12,7 @@ import { TextField } from '@/components/nativewindui/TextField';
 import { Toggle } from '@/components/nativewindui/Toggle';
 import { useColorScheme } from '@/lib/useColorScheme';
 import { useGetCalendarsQuery } from '@/store/api';
-import type { EventStatus } from '@/store/types';
+import type { EventStatus, PickedImage } from '@/store/types';
 
 export type EventFormValues = {
   summary: string;
@@ -21,6 +23,10 @@ export type EventFormValues = {
   is_all_day: boolean;
   dtstart: Date;
   dtend: Date;
+  // The picture shown in the form: an existing event's image_url, a newly
+  // picked local file, or null for none. Screens compare it to the saved
+  // event to decide whether to upload or delete.
+  image: PickedImage | null;
 };
 
 const STATUS_OPTIONS: EventStatus[] = ['CONFIRMED', 'TENTATIVE', 'CANCELLED'];
@@ -53,6 +59,7 @@ export function EventForm({ defaultValues, submitLabel, isSubmitting, onSubmit }
       is_all_day: false,
       dtstart: new Date(),
       dtend: new Date(Date.now() + 60 * 60 * 1000),
+      image: null,
       ...defaultValues,
     },
   });
@@ -66,6 +73,18 @@ export function EventForm({ defaultValues, submitLabel, isSubmitting, onSubmit }
   }, [calendars, defaultValues?.calendar, getValues, setValue]);
 
   const isAllDay = watch('is_all_day');
+
+  async function pickImage(onChange: (image: PickedImage) => void) {
+    // Web and iOS need no permission for the library picker; Android's system
+    // picker doesn't either.
+    const result = await ImagePicker.launchImageLibraryAsync({
+      mediaTypes: ['images'],
+      quality: 0.7, // keeps uploads well under the 5 MB server limit
+    });
+    if (result.canceled) return;
+    const asset = result.assets[0];
+    onChange({ uri: asset.uri, mimeType: asset.mimeType, fileName: asset.fileName });
+  }
 
   return (
     <ScrollView
@@ -217,6 +236,35 @@ export function EventForm({ defaultValues, submitLabel, isSubmitting, onSubmit }
           )}
         />
       </View>
+
+      <Controller
+        control={control}
+        name="image"
+        render={({ field }) => (
+          <View className="gap-1.5">
+            <Text variant="subhead" color="secondary">
+              Image
+            </Text>
+            {field.value && (
+              <Image
+                source={{ uri: field.value.uri }}
+                contentFit="cover"
+                style={{ width: '100%', aspectRatio: 16 / 9, borderRadius: 12 }}
+              />
+            )}
+            <View className="flex-row gap-3">
+              <Button variant="secondary" className="flex-1" onPress={() => pickImage(field.onChange)}>
+                <Text>{field.value ? 'Change image' : 'Add image'}</Text>
+              </Button>
+              {field.value && (
+                <Button variant="secondary" className="flex-1" onPress={() => field.onChange(null)}>
+                  <Text style={{ color: colors.destructive }}>Remove</Text>
+                </Button>
+              )}
+            </View>
+          </View>
+        )}
+      />
 
       <Button onPress={handleSubmit(onSubmit)} disabled={isSubmitting || calendars.length === 0}>
         <Text>{isSubmitting ? 'Saving…' : submitLabel}</Text>
