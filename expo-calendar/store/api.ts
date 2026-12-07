@@ -130,7 +130,10 @@ export const api = createApi({
       queryFn: async ({ id, image }, { getState }) => {
         const token = (getState() as RootState).auth.accessToken;
         try {
-          const { status, body } = await uploadImage(`${API_BASE_URL}events/${id}/image/`, image, token);
+          // fetchBaseQuery normalizes slashes for us; this bypasses it, so
+          // join manually. EXPO_PUBLIC_API_URL may or may not end in "/".
+          const url = `${API_BASE_URL.replace(/\/+$/, '')}/events/${id}/image/`;
+          const { status, body } = await uploadImage(url, image, token);
           const data = body ? JSON.parse(body) : null;
           return status >= 200 && status < 300 ? { data: data as Event } : { error: { status, data } };
         } catch (error) {

@@ -44,11 +44,17 @@ def _ensure_bucket():
     response = requests.post(
         f"{_base()}/bucket",
         headers=_headers(),
-        json={"id": settings.SUPABASE_STORAGE_BUCKET, "public": True},
+        json={
+            "id": settings.SUPABASE_STORAGE_BUCKET,
+            "name": settings.SUPABASE_STORAGE_BUCKET,  # required by the API
+            "public": True,
+        },
         timeout=10,
     )
-    # 400/409 with "already exists" is the normal case after the first call.
-    if response.status_code >= 400 and "already exists" not in response.text.lower():
+    # An existing bucket is the normal case after the first call. Supabase
+    # reports it as 409 (sometimes a 400 with "already exists" in the body).
+    already_exists = response.status_code == 409 or "already exists" in response.text.lower()
+    if response.status_code >= 400 and not already_exists:
         raise StorageError(f"Could not create storage bucket: {response.text}")
     _bucket_ready = True
 
