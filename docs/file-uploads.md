@@ -53,9 +53,17 @@ holds the *path* (`Event.image_path`), never the bytes.
   Multipart and JSON are different content types, so they stay separate
   endpoints. The screens decide what to do by comparing form vs. saved event:
   new file → upload, cleared → delete, unchanged → nothing.
-- **Platform difference**: on web the picker returns a `blob:` URL that must be
-  fetched back into a `Blob`; on iOS/Android React Native's `FormData` accepts
-  `{ uri, name, type }` directly. See `uploadEventImage` in `store/api.ts`.
+- **Reading and sending the file** uses
+  [`expo-file-system`](https://docs.expo.dev/versions/latest/sdk/filesystem/)'s
+  `File.upload()` on iOS/Android: `new File(uri).upload(url, { uploadType:
+  UploadType.MULTIPART, fieldName: 'image', headers })`. The native side
+  streams the file from disk, so a large photo is never loaded into JavaScript
+  memory. It resolves even for 4xx/5xx responses, so the code checks `status`.
+- **Web is the exception**: `expo-file-system` has no web implementation, so
+  the browser path fetches the picker's `blob:` URL back into a `Blob` and
+  posts it with `fetch` + `FormData`. Metro picks the right file by platform:
+  `lib/uploadImage.ts` (native) vs `lib/uploadImage.web.ts`. `store/api.ts`
+  calls `uploadImage()` and doesn't care which one it got.
 - **Displaying**: `expo-image` renders `image_url` in the form and on the
   event details screen.
 
